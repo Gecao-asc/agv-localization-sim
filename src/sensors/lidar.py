@@ -5,22 +5,12 @@
 距离 = 步数 * 分辨率；超过 max_range 记 max_range（无回波）。
 最后给每束加 N(0, sigma_true) 高斯噪声并裁剪到 [0.1, max_range]。
 
-伪代码（D2 照此写）：
-    for 每束 b:
-        ang = pose.theta + angle_min + b * angle_increment   # 绝对方向
-        沿 (cos ang, sin ang) 在原始栅格上步进:
-            用 world_to_grid 查当前点，grid==1 -> 停
-            走满 max_range 还没撞 -> range = max_range
-        ranges[b] = 步行距离
-    ranges += rng.normal(0, sigma_true, size=n_beams)
-    ranges = clip(ranges, 0.1, max_range)
-
-注意：全项目只有"真车"调用本函数；粒子打分走似然场，不许在这里给粒子投射。
 """
 
 from __future__ import annotations
 
 import numpy as np
+import math
 
 from src.common.types import Pose, Scan
 from src.maps.grid_map import GridMap
@@ -28,5 +18,27 @@ from src.maps.grid_map import GridMap
 
 def cast_scan(grid: GridMap, pose: Pose, n_beams: int = 72, max_range: float = 8.0,
               sigma_true: float = 0.03, rng: np.random.Generator | None = None) -> Scan:
-    """在 pose 处生成一次扫描。rng 为 None 时不加噪声（单测用）。"""
-    raise NotImplementedError("TODO (D2): 按文件头伪代码实现 ray casting。")
+    angle_min = -math.pi
+    inc = 2*math.pi/n_beams
+    ranges = np.full(n_beams, max_range)
+    step = grid.resolution / 2
+
+    for b in range(n_beams):
+        ang = pose.theta + angle_min + b * inc      # 这束光朝哪
+        dx, dy = math.cos(ang), math.sin(ang)                 # 朝向的单位向量
+
+        r = 0.0                                     # 从原点出发, 距离从 0 开始攒
+        while r < max_range:
+            r += step                               # 往前挪半格, r 就变大一点
+            px = pose.x + dx * r                    # 当前探到的点在哪
+            py = pose.y + dy * r
+            row, col = grid.world_to_grid(px, py)
+            if grid.grid[row, col] == 1:            # 这个点落进障碍格了
+                break                               # 停, 此时的 r 就是距离
+        ranges[b] = min(r, max_range)
+
+    if rng is not None:
+        ranges += rng.normal(0, sigma_true, n_beams)
+        ranges = np.clip(ranges, 0.1, max_range)
+
+    return Scan(ranges = ranges, angle_min = angle_min, angle_increment = inc, max_range = max_range)

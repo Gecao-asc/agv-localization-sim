@@ -18,13 +18,30 @@
 from __future__ import annotations
 
 import numpy as np
-
+import math
 from src.common.types import Pose
+from src.common.geometry import normalize_angle
 
 
 def noisy_delta(prev: Pose, cur: Pose, cfg, rng: np.random.Generator) -> tuple[float, float]:
-    raise NotImplementedError("TODO (D3): 真值增量反算 + 比例噪声 + 尺度漂移。")
+    
+    dx = cur.x - prev.x
+    dy = cur.y - prev.y
+    d_rot = normalize_angle(cur.theta - prev.theta)
+    d_trans = dx * math.cos(prev.theta) + dy * math.sin(prev.theta)
 
+    s_t = cfg.sigma_trans_const + cfg.sigma_trans_prop * abs(d_trans)
+    s_r = cfg.sigma_rot_const +cfg.sigma_rot_prop * abs(d_rot)
+
+    d_trans_noisy = d_trans * (1 + cfg.scale_drift) + (rng.normal(0, s_t) if rng is not None else 0)
+    d_rot_noisy = d_rot + (rng.normal(0, s_r) if rng is not None else 0)
+
+    return d_trans_noisy, normalize_angle(d_rot_noisy)
 
 def integrate_delta(pose: Pose, d_trans: float, d_rot: float) -> Pose:
-    raise NotImplementedError("TODO (D3): 先转再走还是先走再转，全项目统一一种并写进注释。")
+
+    theta_new = normalize_angle(pose.theta + d_rot)
+    
+    return Pose(pose.x + d_trans * math.cos(theta_new), 
+                pose.y + d_trans * math.sin(theta_new), 
+                theta_new) 

@@ -1,0 +1,10 @@
+# 全部参数（规划书 §9 全集）。代码里禁止硬编码参数，改参数只改这里。
+map:      {width_m: 25, height_m: 20, resolution: 0.25, inflation_radius_m: 0.40}
+robot:    {radius_m: 0.30, v_max: 1.0, omega_max: 1.5, a_max: 0.8, alpha_max: 2.0, dt: 0.1}
+planner:  {name: astar}
+smoother: {resample_interval_m: 0.1, enable: true}
+pure_pursuit: {k: 0.8, ld_min: 0.4, ld_max: 1.2}
+lidar:    {n_beams: 72, max_range_m: 8.0, sigma_true_m: 0.03, update_every_steps: 2, score_beams: 36}
+odometry: {sigma_trans_const: 0.02, sigma_trans_prop: 0.05, sigma_rot_const: 0.01, sigma_rot_prop: 0.05, scale_drift: 0.0}
+mcl:      {n_particles: 500, sigma_hit_m: 0.20, p_rand: 0.05, ess_ratio: 0.5, init_sigma_xy_m: 0.30, init_sigma_theta_rad: 0.20, model_scale: 1.2, kidnap_inject_ratio: 0.05}
+sim:      {max_time_s: 120, seed: 42}

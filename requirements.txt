@@ -1,0 +1,7 @@
+numpy
+scipy
+pygame
+matplotlib
+pandas
+pyyaml
+pytest

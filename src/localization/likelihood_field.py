@@ -21,14 +21,31 @@ from __future__ import annotations
 import numpy as np
 
 from src.maps.grid_map import GridMap
+from scipy.ndimage import distance_transform_edt
 
 
 class LikelihoodField:
     def __init__(self, grid: GridMap):
-        raise NotImplementedError("TODO (D4): 预计算 dist_field_m 并存好。")
+        self.dist_field_m = distance_transform_edt(grid.grid == 0) * grid.resolution
+        self.grid = grid
 
     def log_weights(self, particles: np.ndarray, ranges: np.ndarray,
                     beam_angles: np.ndarray, max_range: float,
                     sigma_hit: float, p_rand: float) -> np.ndarray:
-        """particles (N,3) + 一次扫描 -> 未归一化 log 权重 (N,)。"""
-        raise NotImplementedError("TODO (D4): 端点变换 + 查表 + 对数域累加。")
+        valid = ranges < max_range
+        r = ranges[valid]
+        ang = beam_angles[valid]
+        ex = particles[:, 0:1] + r * np.cos(particles[:, 2:3] + ang)
+        ey = particles[:, 1:2] + r * np.sin(particles[:, 2:3] + ang)
+
+        col_f = ex / self.grid.resolution
+        row_f = (self.grid.height_m - ey) / self.grid.resolution
+
+        cols = np.clip(np.floor(col_f + 0.5).astype(int), 0, self.grid.cols - 1)
+        rows = np.clip(np.floor(row_f + 0.5).astype(int), 0, self.grid.rows - 1)
+
+        d = self.dist_field_m[rows, cols]      # (N, B), 单位米
+
+        p = (1 - p_rand) * np.exp(-d ** 2/(2 * sigma_hit ** 2)) + p_rand/ max_range
+
+        return np.sum(np.log(p), axis = 1)

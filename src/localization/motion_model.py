@@ -13,9 +13,20 @@
 from __future__ import annotations
 
 import numpy as np
-
+import math
 
 def sample_motion(particles: np.ndarray, d_trans: float, d_rot: float,
                   cfg, model_scale: float, rng: np.random.Generator) -> np.ndarray:
-    """particles (N,3) -> 传播后的 (N,3)。不修改入参。"""
-    raise NotImplementedError("TODO (D5): 向量化采样 + 批量积分 + 角度归一化。")
+    N = particles.shape[0]
+
+    s_t = (cfg.sigma_trans_const + cfg.sigma_trans_prop * abs(d_trans)) * model_scale
+    s_r = (cfg.sigma_rot_const + cfg.sigma_rot_prop * abs(d_rot)) * model_scale
+
+    dt_i = d_trans + rng.normal(0, s_t, N)
+    dr_i = d_rot + rng.normal(0, s_r, N)
+
+    theta_new = (particles[:, 2] + dr_i + math.pi) % (2 * math.pi) - math.pi
+    x_new = particles[:, 0] + dt_i * np.cos(theta_new)
+    y_new = particles[:, 1] + dt_i * np.sin(theta_new)
+
+    return np.column_stack([x_new, y_new, theta_new])

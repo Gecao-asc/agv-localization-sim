@@ -37,8 +37,10 @@ def cast_scan(grid: GridMap, pose: Pose, n_beams: int = 72, max_range: float = 8
                 break                               # 停, 此时的 r 就是距离
         ranges[b] = min(r, max_range)
 
-    if rng is not None:
-        ranges += rng.normal(0, sigma_true, n_beams)
+    if rng is not None and sigma_true > 0:
+        hit = ranges < max_range                      # 打到东西的束
+        noise = rng.normal(0.0, sigma_true, n_beams)
+        ranges = np.where(hit, ranges + noise, ranges)  # 未命中束原样保持 8.0
         ranges = np.clip(ranges, 0.1, max_range)
 
     return Scan(ranges = ranges, angle_min = angle_min, angle_increment = inc, max_range = max_range)

@@ -57,7 +57,7 @@ class LidarConfig:
     max_range_m: float = 8.0
     sigma_true_m: float = 0.03  # 仿真真值噪声（生成扫描时加）
     update_every_steps: int = 2  # 每 2 个控制周期更新一次 = 5 Hz
-    score_beams: int = 36  # 打分抽样束数
+    score_beams: int = 18  # 打分抽样束数
 
 
 @dataclass

@@ -41,10 +41,13 @@ class LikelihoodField:
         col_f = ex / self.grid.resolution
         row_f = (self.grid.height_m - ey) / self.grid.resolution
 
-        cols = np.clip(np.floor(col_f + 0.5).astype(int), 0, self.grid.cols - 1)
-        rows = np.clip(np.floor(row_f + 0.5).astype(int), 0, self.grid.rows - 1)
-
-        d = self.dist_field_m[rows, cols]      # (N, B), 单位米
+        cf = np.clip(col_f - 0.5, 0, self.grid.cols - 1.001)
+        rf = np.clip(row_f - 0.5, 0, self.grid.rows - 1.001)
+        c0 = np.floor(cf).astype(int); r0 = np.floor(rf).astype(int)
+        dc = cf - c0; dr = rf - r0
+        F = self.dist_field_m
+        d = (F[r0, c0] * (1 - dc) * (1 - dr) + F[r0, c0 + 1] * dc * (1 - dr)
+            + F[r0 + 1, c0] * (1 - dc) * dr + F[r0 + 1, c0 + 1] * dc * dr)
 
         p = (1 - p_rand) * np.exp(-d ** 2/(2 * sigma_hit ** 2)) + p_rand/ max_range
 

@@ -72,7 +72,7 @@ class OdometryConfig:
 @dataclass
 class MCLConfig:
     n_particles: int = 500
-    sigma_hit_m: float = 0.20  # 似然场核宽（观测模型参数，与真值噪声是两回事）
+    sigma_hit_m: float = 0.10  # 似然场核宽（观测模型参数，与真值噪声是两回事）
     p_rand: float = 0.05
     ess_ratio: float = 0.5  # ESS < ess_ratio * N 时重采样
     init_sigma_xy_m: float = 0.30

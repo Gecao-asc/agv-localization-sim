@@ -1,10 +1,3 @@
-"""定位指标（规划书 §7 通用规则）：位置/航向 RMSE、收敛时间、成功率。
-
-误差口径全项目统一：
-    pos_err = hypot(est.x - true.x, est.y - true.y)
-    ang_err = |normalize(est.theta - true.theta)|
-收敛时间：pos_err 首次 < 阈值且之后连续保持 2 s 的时刻（每日清单 D8 给伪代码）。
-"""
 
 from __future__ import annotations
 
@@ -12,5 +5,15 @@ import numpy as np
 
 
 def pose_errors(est: np.ndarray, true: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """est/true 均为 (T,3) -> (pos_err (T,), ang_err (T,))。"""
-    raise NotImplementedError("TODO (D8): 向量化误差序列。")
+    pos = np.hypot(est[:, 0] - true[:, 0], est[:, 1] - true[:, 1])
+    ang = abs((est[:, 2] - true[:, 2] + np.pi) % (2 * np.pi) - np.pi)
+    return pos, ang
+
+def convergence_time(pos_err, dt, threshold = 0.20, hold_s = 2.0):
+    hold_n = round(hold_s / dt)
+
+    for i in range(len(pos_err) - hold_n + 1):
+        if np.all(pos_err[i:i + hold_n] < threshold):
+            return i * dt
+    return np.nan
+

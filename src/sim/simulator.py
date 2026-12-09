@@ -66,7 +66,7 @@ def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source 
             acc_t = acc_r = 0.0 
             est_pose = est.pose
             est_traj.append((est.pose.x, est.pose.y, est.pose.theta))  # 估计位姿
-            if len(est_traj) in (1, 11, 26):
+            if len(est_traj) in (1, 26, 130):
                 snapshots[f"step{len(est_traj)}"] = mcl.particles.copy()
             est_true.append((truth.x, truth.y, truth.theta))          # 同一时刻的真值
             esss.append(est.ess)                                      # 这步的 ESS

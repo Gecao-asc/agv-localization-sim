@@ -11,13 +11,13 @@ from time import perf_counter
 from src.localization.motion_model import sample_motion
 from src.localization.resampling import effective_sample_size, low_variance_resample
 
-GLOBAL_N = 2000 # global/重启粒子数（tracking 仍用 cfg 的 500）
+GLOBAL_N = 3000 # global/重启粒子数（tracking 仍用 cfg 的 500）
 ANNEAL_SIGMA0 = 1.0 # 退火起始 sigma
 ANNEAL_DECAY = 0.96 # 每更新衰减
 ANNEAL_STEPS = 55 # 退火步数（约 11 s）
 LML_THRESHOLD = -1.0 # 绑架触发阈值（健康 -0.44 / 丢定位 -3.6）
 LML_WINDOW = 10 # 触发判定的滑动窗口（更新步）
-RESTART_COOLDOWN = 20 # 两次重启最小间隔（更新步）
+RESTART_COOLDOWN = 10 # 两次重启最小间隔（更新步）
 
 class MCLocalizer:
     def __init__(self, grid: GridMap, cfg, rng: np.random.Generator):
@@ -79,11 +79,11 @@ class MCLocalizer:
             self.inject_next = False
             self.cooldown = RESTART_COOLDOWN
 
-        # 1) 预测（不变）
+        # 1) 预测
         self.particles = sample_motion(self.particles, d_trans, d_rot, self.cfg.odometry,
                                     self.cfg.mcl.model_scale, self.rng)
 
-        # 2) 打分：global 时 sigma 退火；障碍/界外粒子清零
+        # 2) 打分：18 束；global 时 sigma 退火；障碍/界外粒子清零
         idx = np.linspace(0, len(scan.ranges) - 1, self.cfg.lidar.score_beams).astype(int)
         angles = scan.angle_min + np.arange(len(scan.ranges)) * scan.angle_increment
         if self.mode == "global":
@@ -92,8 +92,9 @@ class MCLocalizer:
             self.global_steps += 1
         else:
             sigma_eff = self.cfg.mcl.sigma_hit_m
-        log_w = self.field.log_weights(self.particles, scan.ranges[idx], angles[idx],
-                                    scan.max_range, sigma_eff, self.cfg.mcl.p_rand)
+        log_w = self.field.log_weights(self.particles, scan.ranges[idx],
+                                    angles[idx], scan.max_range,
+                                    sigma_eff, self.cfg.mcl.p_rand)
         valid = self._valid_mask()
         log_w = np.where(valid, log_w, -1e6)
         w = np.exp(log_w - np.max(log_w))
@@ -101,12 +102,12 @@ class MCLocalizer:
         self.weights = w
         ess = effective_sample_size(w)
 
-        # 3) 估计（global 走最重簇，tracking 走你原来的加权均值，都在 _estimate 里）
+        # 3) 估计
         est_pose = self._estimate()
         cov_xy = np.sum(w * ((self.particles[:, 0] - est_pose.x) ** 2
                             + (self.particles[:, 1] - est_pose.y) ** 2))
 
-        # 4) 绑架监测（仅 inject_enabled 时）
+        # 4) 绑架监测
         if self.inject_enabled:
             log_w_det = self.field.log_weights(self.particles, scan.ranges[idx], angles[idx],
                                             scan.max_range, self.cfg.mcl.sigma_hit_m,
@@ -135,20 +136,20 @@ class MCLocalizer:
                         self.weights = np.full(self.base_n, 1.0 / self.base_n)
                         self.just_shrank = True
 
-        # 5) 重采样：退火期阈值 0.5N + 粗化；刚缩过粒子本步跳过
+        # 5) 重采样：退火期阈值 0.3N + 大粗化；刚缩过粒子本步跳过
         N = self.particles.shape[0]
         annealing = (self.mode == "global" and self.global_steps < ANNEAL_STEPS)
-        ess_thresh = (0.5 if annealing else self.cfg.mcl.ess_ratio) * N
+        ess_thresh = (0.3 if annealing else self.cfg.mcl.ess_ratio) * N
         if self.just_shrank:
             self.just_shrank = False
         elif ess < ess_thresh:
             self.particles = self.particles[low_variance_resample(self.weights, self.rng)]
             self.weights = np.full(N, 1.0 / N)
             if annealing:
-                self.particles[:, 0] += self.rng.normal(0, 0.2, N)
-                self.particles[:, 1] += self.rng.normal(0, 0.2, N)
+                self.particles[:, 0] += self.rng.normal(0, 0.3, N)
+                self.particles[:, 1] += self.rng.normal(0, 0.3, N)
                 self.particles[:, 2] = (self.particles[:, 2]
-                                        + self.rng.normal(0, 0.15, N) + np.pi) % (2 * np.pi) - np.pi
+                                        + self.rng.normal(0, 0.2, N) + np.pi) % (2 * np.pi) - np.pi
 
         return Estimate(est_pose, cov_xy=cov_xy,
                         ess=ess, update_time_ms=(perf_counter() - t0) * 1000)

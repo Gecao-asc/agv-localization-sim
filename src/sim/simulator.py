@@ -11,7 +11,8 @@ from src.localization.mcl import MCLocalizer
 from src.sensors.lidar import cast_scan
 from src.sensors.odometry import integrate_delta, noisy_delta
 
-def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source = "truth") -> dict:
+def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source = "truth", 
+                kidnap_at_s=None, kidnap_offset=(3.0, 0.0, math.pi/2), inject=False) -> dict:
     rng = np.random.default_rng(cfg.sim.seed if seed is None else seed)
     dt = cfg.robot.dt
     max_steps = int(cfg.sim.max_time_s / dt)
@@ -20,15 +21,27 @@ def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source 
     truth = Pose(path[0][0], path[0][1], theta0)
     odom_pose = Pose(truth.x, truth.y, truth.theta)
     mcl = MCLocalizer(grid, cfg, rng)
-    mcl.initialize(mode, truth)
+    mcl.initialize(mode, truth, inject=True if (inject or mode == "global") else None)
     est_pose = Pose(truth.x, truth.y, truth.theta)
     true_traj, odom_traj = [], []
     est_traj, est_true, esss, times = [], [], [], []
     acc_t = acc_r = 0.0
     arrived = False
     v_cur = 0.0
+    kidnapped = False
+    kidnap_t = None
+    snapshots = {}
 
-    for k in range(int(cfg.sim.max_time_s / cfg.robot.dt)):
+    for k in range(max_steps):
+        if kidnap_at_s is not None and not kidnapped and (k + 1) * dt >= kidnap_at_s:
+            dx, dy, dth = kidnap_offset
+            for ox, oy in [(dx, dy), (-dx, dy), (dx, -dy), (-dx, -dy), (0.0, 3.0), (0.0, -3.0)]:
+                nx, ny = truth.x + ox, truth.y + oy
+                if grid.is_free_world(nx, ny, inflated=False):
+                    truth = Pose(nx, ny, (truth.theta + dth + math.pi) % (2 * math.pi) - math.pi)
+                    break
+            kidnapped = True
+            kidnap_t = (k + 1) * dt
         ctrl_pose = truth if control_source == "truth" else (odom_pose if control_source == "odom" else est_pose) 
         v, omega = pure_pursuit_control(
             ctrl_pose, path, v_cur,
@@ -53,6 +66,8 @@ def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source 
             acc_t = acc_r = 0.0 
             est_pose = est.pose
             est_traj.append((est.pose.x, est.pose.y, est.pose.theta))  # 估计位姿
+            if len(est_traj) in (1, 11, 26):
+                snapshots[f"step{len(est_traj)}"] = mcl.particles.copy()
             est_true.append((truth.x, truth.y, truth.theta))          # 同一时刻的真值
             esss.append(est.ess)                                      # 这步的 ESS
             times.append(est.update_time_ms) 
@@ -76,4 +91,7 @@ def run_episode(grid, path, cfg, seed = None, mode = "tracking", control_source 
         "update_ms": np.array(times),
         "arrived": arrived,
         "steps": len(true_traj),
+        "kidnap_t": kidnap_t, 
+        "inject_count": mcl.inject_count,
+        "snapshots": snapshots 
     }

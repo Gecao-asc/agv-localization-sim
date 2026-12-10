@@ -106,7 +106,7 @@ def main():
     fig2, axes2 = plt.subplots(1, 3, figsize=(15, 4.2))
     rng = np.random.default_rng(0)
     for ax, (key, title, ti) in zip(axes2, titles):
-        ax.imshow(grid.grid, cmap="gray_r", origin="lower",
+        ax.imshow(grid.grid, cmap="gray_r", origin="upper",
                   extent=[0, grid.width_m, 0, grid.height_m])
         pts = data[key]
         if len(pts) > 800:
